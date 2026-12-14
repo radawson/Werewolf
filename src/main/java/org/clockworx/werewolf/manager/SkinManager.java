@@ -225,8 +225,9 @@ public class SkinManager {
     /**
      * Copies texture values from the bundled skins.yml into an existing file when the
      * server's copy has a blank value. Non-blank values are left alone, so a custom
-     * texture is never replaced. This is what lets an already-installed server pick up
-     * the bloodmoon texture without deleting skins.yml.
+     * texture is never replaced. A file that cannot be parsed is left unchanged:
+     * {@code loadConfiguration} would return an empty config and a later save would
+     * replace every custom skin with the bundled defaults.
      *
      * @param skinsFile The server's skins.yml.
      */
@@ -240,7 +241,14 @@ public class SkinManager {
             return;
         }
 
-        FileConfiguration user = YamlConfiguration.loadConfiguration(skinsFile);
+        FileConfiguration user = new YamlConfiguration();
+        try {
+            user.load(skinsFile);
+        } catch (Exception e) {
+            plugin.getLogger().log(Level.SEVERE,
+                "Could not read skins.yml, so blank textures were not filled. The file was left unchanged.", e);
+            return;
+        }
         boolean changed = false;
         for (String skinName : defaultSkins.getKeys(false)) {
             ConfigurationSection def = defaultSkins.getConfigurationSection(skinName);
@@ -349,15 +357,17 @@ public class SkinManager {
             boolean required = plugin.getWerewolfConfig().isResourcePackRequired();
             
             try {
-                String hashHex = null;
+                // Adventure rejects a null hash. An empty string is the no-hash case:
+                // the client downloads the pack and does not check a digest.
+                String hashHex = "";
                 if (hashBytes != null) {
                     hashHex = toHex(hashBytes);
                 } else if (hash != null && !hash.isBlank()) {
                     hashHex = hash.toLowerCase();
                 }
-                if (hashHex != null && !isSha1Hex(hashHex)) {
+                if (!hashHex.isEmpty() && !isSha1Hex(hashHex)) {
                     plugin.getLogger().warning("Ignoring resource pack hash that is not a 40-character SHA-1 hex string.");
-                    hashHex = null;
+                    hashHex = "";
                 }
 
                 UUID packId = UUID.nameUUIDFromBytes(resourcePackUrl.getBytes(StandardCharsets.UTF_8));
