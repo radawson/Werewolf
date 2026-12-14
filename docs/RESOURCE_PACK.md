@@ -20,7 +20,7 @@ The Werewolf plugin includes an embedded HTTP server that can automatically serv
 
 The plugin includes a lightweight HTTP server (NanoHTTPD) that:
 
-1. **Extracts the resource pack** from the plugin JAR on first run
+1. **Extracts the resource pack** from the plugin JAR, and rebuilds `resourcepack.zip` when the bundled pack changes
 2. **Creates a ZIP file** containing all resource pack assets
 3. **Calculates the SHA-1 hash** automatically
 4. **Serves the resource pack** via HTTP on a configurable port

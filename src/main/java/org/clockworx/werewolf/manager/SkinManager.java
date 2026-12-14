@@ -1,8 +1,11 @@
 package org.clockworx.werewolf.manager;
 
 import java.io.File;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -11,9 +14,12 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.clockworx.werewolf.WerewolfPlugin;
+import org.clockworx.werewolf.config.ConfigUpdater;
 import org.clockworx.werewolf.entity.WerewolfPlayer;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import net.kyori.adventure.resource.ResourcePackInfo;
+import net.kyori.adventure.resource.ResourcePackRequest;
 
 /**
  * Manages werewolf skin changes using Paper API and texture values.
@@ -45,10 +51,14 @@ public class SkinManager {
     private void loadSkins() {
         File skinsFile = new File(plugin.getDataFolder(), "skins.yml");
         
-        // Create default skins.yml if it doesn't exist
+        // Create default skins.yml if it doesn't exist. An existing file is kept, but
+        // blank texture values (the bloodmoon placeholder, for example) are filled from
+        // the bundled defaults so a server that already has skins.yml picks up new skins.
         if (!skinsFile.exists()) {
             plugin.saveResource("skins.yml", false);
-            plugin.getLogger().info("Created default skins.yml. Please add texture values from MineSkin.org");
+            plugin.getLogger().info("Created default skins.yml.");
+        } else {
+            fillBlankSkinTextures(skinsFile);
         }
         
         // Load skins.yml
@@ -68,11 +78,17 @@ public class SkinManager {
                 String signature = skinSection.getString("signature", "");
                 
                 if (value != null && !value.isEmpty()) {
-                    // Create ProfileProperty with texture value
-                    ProfileProperty skinProperty = new ProfileProperty("textures", value, signature != null ? signature : "");
-                    werewolfSkins.put(skinName.toLowerCase(), skinProperty);
-                    loadedCount++;
-                    plugin.getLogger().info("Loaded skin texture: " + skinName);
+                    // An empty signature is unsigned. Passing "" marks the property as signed
+                    // (Paper treats any non-null signature as signed) and clients reject it.
+                    String signed = (signature == null || signature.isBlank()) ? null : signature;
+                    try {
+                        ProfileProperty skinProperty = new ProfileProperty("textures", value, signed);
+                        werewolfSkins.put(skinName.toLowerCase(), skinProperty);
+                        loadedCount++;
+                        plugin.getLogger().info("Loaded skin texture: " + skinName);
+                    } catch (RuntimeException e) {
+                        plugin.getLogger().log(Level.SEVERE, "Failed to load skin '" + skinName + "'", e);
+                    }
                 } else {
                     plugin.getLogger().warning("Skin '" + skinName + "' has no texture value. Skipping.");
                 }
@@ -176,9 +192,10 @@ public class SkinManager {
             // Restore original skin if available
             if (werewolfPlayer.getOriginalSkinValue() != null) {
                 String signature = werewolfPlayer.getOriginalSkinSignature();
-                ProfileProperty originalSkin = new ProfileProperty("textures", 
-                    werewolfPlayer.getOriginalSkinValue(), 
-                    signature != null ? signature : "");
+                String signed = (signature == null || signature.isBlank()) ? null : signature;
+                ProfileProperty originalSkin = new ProfileProperty("textures",
+                    werewolfPlayer.getOriginalSkinValue(),
+                    signed);
                 profile.getProperties().add(originalSkin);
             }
             
@@ -205,6 +222,56 @@ public class SkinManager {
         return werewolfSkins.get(skinType.toLowerCase());
     }
     
+    /**
+     * Copies texture values from the bundled skins.yml into an existing file when the
+     * server's copy has a blank value. Non-blank values are left alone, so a custom
+     * texture is never replaced. This is what lets an already-installed server pick up
+     * the bloodmoon texture without deleting skins.yml.
+     *
+     * @param skinsFile The server's skins.yml.
+     */
+    private void fillBlankSkinTextures(File skinsFile) {
+        FileConfiguration defaults = ConfigUpdater.loadDefaultConfigFromJar(plugin, "skins.yml");
+        if (defaults == null) {
+            return;
+        }
+        ConfigurationSection defaultSkins = defaults.getConfigurationSection("skins");
+        if (defaultSkins == null) {
+            return;
+        }
+
+        FileConfiguration user = YamlConfiguration.loadConfiguration(skinsFile);
+        boolean changed = false;
+        for (String skinName : defaultSkins.getKeys(false)) {
+            ConfigurationSection def = defaultSkins.getConfigurationSection(skinName);
+            if (def == null) {
+                continue;
+            }
+            String defaultValue = def.getString("value", "");
+            if (defaultValue == null || defaultValue.isBlank()) {
+                continue;
+            }
+            String userValue = user.getString("skins." + skinName + ".value", "");
+            if (userValue != null && !userValue.isBlank()) {
+                continue;
+            }
+            user.set("skins." + skinName + ".value", defaultValue);
+            String defaultSignature = def.getString("signature", "");
+            user.set("skins." + skinName + ".signature", defaultSignature == null ? "" : defaultSignature);
+            changed = true;
+            plugin.getLogger().info("Filled blank texture for skin '" + skinName + "' from the bundled defaults.");
+        }
+
+        if (!changed) {
+            return;
+        }
+        try {
+            user.save(skinsFile);
+        } catch (Exception e) {
+            plugin.getLogger().log(Level.SEVERE, "Failed to save filled skin textures to skins.yml", e);
+        }
+    }
+
     /**
      * Reloads skin textures from skins.yml.
      * Useful after updating skins.yml without restarting the server.
@@ -282,26 +349,27 @@ public class SkinManager {
             boolean required = plugin.getWerewolfConfig().isResourcePackRequired();
             
             try {
-                // Paper API method signatures:
-                // - setResourcePack(String url, byte[] hash)
-                // - setResourcePack(String url)
-                // The 'required' parameter is handled via server.properties or a different mechanism
+                String hashHex = null;
                 if (hashBytes != null) {
-                    // Use byte array hash from server if available
-                    player.setResourcePack(resourcePackUrl, hashBytes);
-                } else if (hash != null && !hash.isEmpty()) {
-                    // Convert hex string hash to byte array
-                    hashBytes = hexStringToByteArray(hash);
-                    player.setResourcePack(resourcePackUrl, hashBytes);
-                } else {
-                    // No hash provided, use simple method
-                    player.setResourcePack(resourcePackUrl);
+                    hashHex = toHex(hashBytes);
+                } else if (hash != null && !hash.isBlank()) {
+                    hashHex = hash.toLowerCase();
                 }
-                
-                // Note: The 'required' parameter is typically set in server.properties
-                // or handled by the server configuration, not via the API method
+                if (hashHex != null && !isSha1Hex(hashHex)) {
+                    plugin.getLogger().warning("Ignoring resource pack hash that is not a 40-character SHA-1 hex string.");
+                    hashHex = null;
+                }
+
+                UUID packId = UUID.nameUUIDFromBytes(resourcePackUrl.getBytes(StandardCharsets.UTF_8));
+                ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(packId, URI.create(resourcePackUrl), hashHex);
+                player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
+                    .packs(info)
+                    .required(required)
+                    .replace(true)
+                    .build());
+
                 if (required) {
-                    plugin.getLogger().info("Resource pack applied to " + player.getName() + " (required: set in server.properties)");
+                    plugin.getLogger().info("Resource pack applied to " + player.getName() + " (required)");
                 } else {
                     plugin.getLogger().info("Resource pack applied to " + player.getName());
                 }
@@ -310,21 +378,34 @@ public class SkinManager {
             }
         }
     }
-    
+
     /**
-     * Converts a hex string to a byte array.
-     *
-     * @param hex The hex string.
-     * @return The byte array.
+     * @param bytes Raw digest bytes.
+     * @return Lowercase hex.
      */
-    private byte[] hexStringToByteArray(String hex) {
-        int len = hex.length();
-        byte[] data = new byte[len / 2];
-        for (int i = 0; i < len; i += 2) {
-            data[i / 2] = (byte) ((Character.digit(hex.charAt(i), 16) << 4)
-                                 + Character.digit(hex.charAt(i+1), 16));
+    private static String toHex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+            hex.append(Character.forDigit(b & 0xF, 16));
         }
-        return data;
+        return hex.toString();
+    }
+
+    /**
+     * @param hash Candidate SHA-1 hex digest.
+     * @return True when {@code hash} is 40 hexadecimal characters.
+     */
+    private static boolean isSha1Hex(String hash) {
+        if (hash.length() != 40) {
+            return false;
+        }
+        for (int i = 0; i < hash.length(); i++) {
+            if (Character.digit(hash.charAt(i), 16) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 }
 

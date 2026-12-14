@@ -133,9 +133,9 @@ Werewolf/
 
 ## Requirements
 
-- **Minecraft**: 1.21.11+
-- **Server**: Paper or compatible fork
-- **Java**: 21+
+- **Minecraft**: 26.3
+- **Server**: Paper 26.3 or a compatible fork
+- **Java**: 25
 
 ## Documentation
 
