@@ -6,11 +6,15 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.logging.Level;
@@ -153,10 +157,25 @@ public class ResourcePackServer extends NanoHTTPD {
      * @return True if extraction was successful, false otherwise.
      */
     private boolean extractResourcePack() {
-        // Check if resource pack already exists
-        if (resourcePackFile.exists()) {
-            plugin.getLogger().info("Resource pack already exists, skipping extraction.");
+        // Rebuild when the bundled pack changes. An existing zip with no stamp (upgraded
+        // from a build that never recorded one) is rebuilt so pack.mcmeta updates apply.
+        String digest = bundledPackDigest();
+        File stampFile = new File(plugin.getDataFolder(), "resourcepack.stamp");
+        if (resourcePackFile.exists() && digest != null && digest.equals(readStamp(stampFile))) {
+            plugin.getLogger().info("Resource pack already matches the bundled pack, skipping extraction.");
             return true;
+        }
+
+        if (resourcePackFile.exists()) {
+            if (digest == null) {
+                plugin.getLogger().info("Resource pack already exists, skipping extraction.");
+                return true;
+            }
+            plugin.getLogger().info("Bundled resource pack changed. Rebuilding resourcepack.zip.");
+            if (!resourcePackFile.delete()) {
+                plugin.getLogger().warning("Could not delete outdated resourcepack.zip. The previous pack will keep being served.");
+                return true;
+            }
         }
         
         plugin.getLogger().info("Extracting resource pack from JAR...");
@@ -214,8 +233,9 @@ public class ResourcePackServer extends NanoHTTPD {
                         // Create minimal pack.mcmeta
                         String packMetaContent = "{\n" +
                             "    \"pack\": {\n" +
-                            "        \"pack_format\": 15,\n" +
-                            "        \"description\": \"Werewolf Plugin Resource Pack\"\n" +
+                            "        \"description\": \"Werewolf Plugin Resource Pack\",\n" +
+                            "        \"min_format\": [97, 1],\n" +
+                            "        \"max_format\": 97\n" +
                             "    }\n" +
                             "}";
                         zos.putNextEntry(new ZipEntry("pack.mcmeta"));
@@ -225,12 +245,84 @@ public class ResourcePackServer extends NanoHTTPD {
                 }
             }
             
+            if (digest != null) {
+                Files.writeString(stampFile.toPath(), digest, StandardCharsets.UTF_8);
+            }
             plugin.getLogger().info("Resource pack extracted successfully to: " + resourcePackFile.getAbsolutePath());
             return true;
         } catch (Exception e) {
             plugin.getLogger().log(Level.SEVERE, "Failed to extract resource pack from JAR", e);
             return false;
         }
+    }
+
+    /**
+     * SHA-256 of the bundled {@code resourcepack/} entries, or null when the plugin is not
+     * running from a jar (so a previously extracted pack is left alone).
+     *
+     * @return Hex digest, or null if the bundled pack cannot be fingerprinted.
+     */
+    private String bundledPackDigest() {
+        try {
+            File jarFile = new File(getClass().getProtectionDomain().getCodeSource().getLocation().toURI());
+            if (!jarFile.isFile() || !jarFile.getName().endsWith(".jar")) {
+                return null;
+            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (JarFile jar = new JarFile(jarFile)) {
+                List<JarEntry> entries = new ArrayList<>();
+                Enumeration<JarEntry> enumeration = jar.entries();
+                while (enumeration.hasMoreElements()) {
+                    JarEntry entry = enumeration.nextElement();
+                    if (!entry.isDirectory() && entry.getName().startsWith("resourcepack/")) {
+                        entries.add(entry);
+                    }
+                }
+                entries.sort(Comparator.comparing(JarEntry::getName));
+                for (JarEntry entry : entries) {
+                    digest.update(entry.getName().getBytes(StandardCharsets.UTF_8));
+                    try (InputStream input = jar.getInputStream(entry)) {
+                        byte[] buffer = new byte[8192];
+                        int n;
+                        while ((n = input.read(buffer)) > 0) {
+                            digest.update(buffer, 0, n);
+                        }
+                    }
+                }
+            }
+            return toHex(digest.digest());
+        } catch (Exception e) {
+            plugin.getLogger().log(Level.WARNING, "Could not fingerprint the bundled resource pack", e);
+            return null;
+        }
+    }
+
+    /**
+     * @param stampFile File written the last time the zip was built.
+     * @return Trimmed stamp contents, or null if the file is missing.
+     */
+    private String readStamp(File stampFile) {
+        if (!stampFile.isFile()) {
+            return null;
+        }
+        try {
+            return Files.readString(stampFile.toPath(), StandardCharsets.UTF_8).trim();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /**
+     * @param bytes Raw digest bytes.
+     * @return Lowercase hex.
+     */
+    private static String toHex(byte[] bytes) {
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.forDigit((b >> 4) & 0xF, 16));
+            hex.append(Character.forDigit(b & 0xF, 16));
+        }
+        return hex.toString();
     }
     
     /**

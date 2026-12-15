@@ -108,17 +108,24 @@ public class WerewolfConfig {
         ConfigurationSection dbSection = config.getConfigurationSection("database");
         if (dbSection != null) {
             databaseType = dbSection.getString("type", "sqlite");
-            databaseUrl = dbSection.getString("url", "jdbc:sqlite:" + plugin.getDataFolder().getAbsolutePath() + "/werewolf.db");
+            databaseUrl = dbSection.getString("url", "");
             databaseUser = dbSection.getString("user", "");
             databasePassword = dbSection.getString("password", "");
             databaseTablePrefix = dbSection.getString("table-prefix", "");
         } else {
             // Set defaults
             databaseType = "sqlite";
-            databaseUrl = "jdbc:sqlite:" + plugin.getDataFolder().getAbsolutePath() + "/werewolf.db";
+            databaseUrl = "";
             databaseUser = "";
             databasePassword = "";
             databaseTablePrefix = "";
+        }
+
+        // config.yml ships url: "" and documents that SQLite's URL is generated.
+        // A blank value is not a configured URL; getString's default is not used
+        // when the key is present and empty.
+        if ((databaseUrl == null || databaseUrl.isBlank()) && "sqlite".equalsIgnoreCase(databaseType)) {
+            databaseUrl = "jdbc:sqlite:" + plugin.getDataFolder().getAbsolutePath() + "/werewolf.db";
         }
     }
     

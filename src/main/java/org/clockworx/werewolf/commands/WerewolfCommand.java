@@ -34,7 +34,7 @@ public class WerewolfCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage("§6Werewolf Plugin v" + plugin.getDescription().getVersion());
+            sender.sendMessage("§6Werewolf Plugin v" + plugin.getPluginMeta().getVersion());
             sender.sendMessage("§7Use /werewolf help for command help.");
             return true;
         }

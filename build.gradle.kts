@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    paperweight.paperDevBundle("26.1.2.build.74-stable")
+    paperweight.paperDevBundle("26.3.build.273-stable")
 
     // Shared Clockworx data layer. Its own classes are bundled into the plugin jar (they are
     // small), but its heavy Maven deps (Hibernate/Flyway/HikariCP/JDBC) are NOT shaded --

@@ -19,4 +19,4 @@ Notes:
   `assets/minecraft/models/item/…`, `assets/minecraft/textures/…`).
 - Everything under `src/main/resources/resourcepack/` is zipped into `resourcepack.zip`
   at runtime and served on the pack HTTP server.
-- Keep `pack.mcmeta`'s `pack_format` aligned with the server's Minecraft version.
+- Keep `pack.mcmeta` `min_format` / `max_format` aligned with the server's Minecraft version (26.3 is resource pack format 97.1).
