@@ -98,7 +98,7 @@ public class ResourcePackManager {
     }
 
     /**
-     * After a reload, resend the pack to online players when the URL or hash changed.
+     * After a reload, resend the pack to online players when the URL, hash, or required flag changed.
      */
     public void handleReload() {
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -122,55 +122,65 @@ public class ResourcePackManager {
         boolean packConfigured = spec != null;
         Session session = sessions.get(player.getUniqueId());
         SessionState state = session == null ? SessionState.NONE : session.state;
+        boolean required = plugin.getWerewolfConfig().isResourcePackRequired();
         boolean packChanged = packConfigured && session != null && session.wasSent()
             && (!Objects.equals(session.url, spec.url) || !Objects.equals(session.hash, spec.hashHex)
-                || !Objects.equals(session.packId, spec.packId));
-        boolean retryAllowed = !plugin.getWerewolfConfig().isResourcePackRequired();
+                || !Objects.equals(session.packId, spec.packId)
+                || session.required != required);
+        boolean retryAllowed = !required;
 
         if (!ResourcePackSendPolicy.shouldSend(packConfigured, state, packChanged, retryAllowed, trigger)) {
             return;
         }
 
-        if (packChanged && session != null && session.packId != null && !session.packId.equals(spec.packId)) {
+        UUID previousPackId = session == null ? null : session.packId;
+        if (!sendPack(player, spec)) {
+            return;
+        }
+
+        if (previousPackId != null && spec != null && !previousPackId.equals(spec.packId)) {
             try {
-                player.removeResourcePack(session.packId);
+                player.removeResourcePack(previousPackId);
             } catch (Exception e) {
                 plugin.getLogger().log(Level.WARNING,
                     "Failed to remove the previous resource pack from player: " + player.getName(), e);
             }
         }
-
-        sendPack(player, spec);
     }
 
-    private void sendPack(Player player, PackSpec spec) {
+    private boolean sendPack(Player player, PackSpec spec) {
         boolean required = plugin.getWerewolfConfig().isResourcePackRequired();
         try {
+            ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(
+                spec.packId, URI.create(spec.url), spec.hashHex);
+            ResourcePackRequest request = ResourcePackRequest.resourcePackRequest()
+                .packs(info)
+                .required(required)
+                .replace(false)
+                .build();
+
             Session session = sessions.computeIfAbsent(player.getUniqueId(), id -> new Session());
             session.packId = spec.packId;
             session.url = spec.url;
             session.hash = spec.hashHex;
+            session.required = required;
             session.state = SessionState.SENT;
 
-            ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(
-                spec.packId, URI.create(spec.url), spec.hashHex);
-            player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
-                .packs(info)
-                .required(required)
-                .replace(false)
-                .build());
+            player.sendResourcePacks(request);
 
             if (required) {
                 plugin.getLogger().info("Resource pack applied to " + player.getName() + " (required)");
             } else {
                 plugin.getLogger().info("Resource pack applied to " + player.getName());
             }
+            return true;
         } catch (Exception e) {
             Session session = sessions.get(player.getUniqueId());
             if (session != null) {
                 session.state = SessionState.FAILED;
             }
             plugin.getLogger().log(Level.WARNING, "Failed to apply resource pack to player: " + player.getName(), e);
+            return false;
         }
     }
 
@@ -185,7 +195,8 @@ public class ResourcePackManager {
         byte[] hashBytes = null;
 
         ResourcePackServer server = plugin.getResourcePackServer();
-        if (server != null && server.isStarted()) {
+        if (plugin.getWerewolfConfig().isResourcePackServerEnabled()
+                && server != null && server.isStarted()) {
             String host = plugin.getWerewolfConfig().getResourcePackServerHost();
             resourcePackUrl = server.getResourcePackUrl(host);
             hash = server.getResourcePackHashHex();
@@ -268,6 +279,7 @@ public class ResourcePackManager {
         private UUID packId;
         private String url;
         private String hash;
+        private boolean required;
         private SessionState state = SessionState.NONE;
 
         private boolean wasSent() {

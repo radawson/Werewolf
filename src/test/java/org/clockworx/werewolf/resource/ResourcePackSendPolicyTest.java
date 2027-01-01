@@ -61,6 +61,12 @@ class ResourcePackSendPolicyTest {
     }
 
     @Test
+    void resendsWhenPackIdentityChangedEvenIfRetryIsNotAllowed() {
+        assertTrue(ResourcePackSendPolicy.shouldSend(
+            true, SessionState.FAILED, true, false, Trigger.RELOAD));
+    }
+
+    @Test
     void packIdStaysStableForTheSameUrl() {
         String url = "http://localhost:8080/resourcepack.zip";
         assertEquals(ResourcePackSendPolicy.packIdForUrl(url), ResourcePackSendPolicy.packIdForUrl(url));
