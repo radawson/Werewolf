@@ -86,6 +86,10 @@ resource-pack:
   - Auto-calculated if embedded server is enabled
   - Manual hash for external hosting
 - **`required`**: Whether players must accept the resource pack to play
+  - When `false`, a player who declines or fails the download can be sent the pack again later in the same session
+  - When `true`, the client is expected to disconnect on decline, so the plugin does not retry
+
+The pack is sent once per player session and added alongside other server resource packs.
 
 **Note**: For detailed information about the resource pack server, see [docs/RESOURCE_PACK.md](docs/RESOURCE_PACK.md).
 
