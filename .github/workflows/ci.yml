@@ -13,4 +13,9 @@ jobs:
       java-version: "25"
       paper-api-version: "26.3"
       build-tool: auto
+      extra-checkouts: radawson/clockworx-data
+      # The shared workflow uploads every build/libs jar. Skip the plain jar:
+      # it does not bundle clockworx-data. shadowJar still runs because
+      # assemble depends on it.
+      build-args: "-x :jar"
       lint: true
