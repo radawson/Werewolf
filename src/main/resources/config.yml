@@ -29,7 +29,7 @@ resource-pack:
     host: "localhost"  # Host (usually "localhost" for local access)
   url: ""  # Auto-populated if server enabled, or manual URL for external hosting
   hash: ""  # Auto-calculated if server enabled, or manual SHA-1 hash
-  required: false  # Whether players must accept resource pack
+  required: false  # Whether players must accept resource pack. When false, a decline or failed download may be retried later in the session.
 
 # Vampire Integration Settings
 vampire-integration:

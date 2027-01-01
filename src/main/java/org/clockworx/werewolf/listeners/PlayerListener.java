@@ -5,6 +5,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.clockworx.werewolf.WerewolfPlugin;
 
 /**
@@ -33,6 +34,9 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL)
     public void onPlayerJoin(PlayerJoinEvent event) {
         plugin.getWerewolfManager().handlePlayerJoin(event.getPlayer());
+        if (plugin.getResourcePackManager() != null) {
+            plugin.getResourcePackManager().handleJoin(event.getPlayer());
+        }
     }
     
     /**
@@ -44,6 +48,22 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL)
     public void onPlayerQuit(PlayerQuitEvent event) {
         plugin.getWerewolfManager().handlePlayerQuit(event.getPlayer());
+        if (plugin.getResourcePackManager() != null) {
+            plugin.getResourcePackManager().handleQuit(event.getPlayer());
+        }
+    }
+
+    /**
+     * Tracks this plugin's resource pack status. Events for other packs are ignored.
+     *
+     * @param event The PlayerResourcePackStatusEvent.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onResourcePackStatus(PlayerResourcePackStatusEvent event) {
+        if (plugin.getResourcePackManager() != null) {
+            plugin.getResourcePackManager().handleStatus(
+                event.getPlayer(), event.getID(), event.getStatus());
+        }
     }
 }
 

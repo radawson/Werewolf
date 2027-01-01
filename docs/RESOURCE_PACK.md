@@ -14,6 +14,8 @@ For information about configuring werewolf skins, see the [Skin Configuration](#
 
 The Werewolf plugin includes an embedded HTTP server that can automatically serve a resource pack to players. This is useful for custom sounds, models, or other resource pack features, but is **not used for player skin changes**.
 
+When a pack URL is configured, each player receives the pack once per session, typically on join. The request uses `replace(false)`, so the Werewolf pack is added alongside other server resource packs. The pack UUID is derived from the URL and stays stable across sends. Werewolf transforms reuse the pack already loaded for that session. After a decline or failed download, the pack is sent again only when `resource-pack.required` is `false`. If a reload changes the URL or hash, online players receive the updated pack. Status handling looks at `PlayerResourcePackStatusEvent.getID()` and ignores events for any other pack UUID. Session state is cleared when the player quits.
+
 ## Embedded HTTP Server
 
 ### How It Works

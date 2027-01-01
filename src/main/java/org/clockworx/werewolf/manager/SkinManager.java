@@ -1,11 +1,8 @@
 package org.clockworx.werewolf.manager;
 
 import java.io.File;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
@@ -18,8 +15,6 @@ import org.clockworx.werewolf.config.ConfigUpdater;
 import org.clockworx.werewolf.entity.WerewolfPlayer;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
-import net.kyori.adventure.resource.ResourcePackInfo;
-import net.kyori.adventure.resource.ResourcePackRequest;
 
 /**
  * Manages werewolf skin changes using Paper API and texture values.
@@ -155,8 +150,10 @@ public class SkinManager {
                 // for online viewers; force a refresh so the transformation is actually visible.
                 refreshPlayerSkin(player);
 
-                // Apply resource pack if configured
-                applyResourcePack(player);
+                // Send the resource pack if this session still needs it
+                if (plugin.getResourcePackManager() != null) {
+                    plugin.getResourcePackManager().handleTransform(player);
+                }
                 
                 plugin.getLogger().info("Applied werewolf skin to player: " + player.getName());
                 return true;
@@ -325,97 +322,5 @@ public class SkinManager {
         }, 2L);
     }
 
-    /**
-     * Applies the resource pack to a player if configured.
-     *
-     * @param player The player to apply the resource pack to.
-     */
-    private void applyResourcePack(Player player) {
-        String resourcePackUrl = null;
-        String hash = null;
-        byte[] hashBytes = null;
-        
-        // Try to use ResourcePackServer if available
-        org.clockworx.werewolf.server.ResourcePackServer server = plugin.getResourcePackServer();
-        if (server != null && server.isStarted()) {
-            String host = plugin.getWerewolfConfig().getResourcePackServerHost();
-            resourcePackUrl = server.getResourcePackUrl(host);
-            hash = server.getResourcePackHashHex();
-            hashBytes = server.getResourcePackHash();
-        }
-        
-        // Fall back to config values if server not available
-        if (resourcePackUrl == null || resourcePackUrl.isEmpty()) {
-            resourcePackUrl = plugin.getWerewolfConfig().getResourcePackUrl();
-        }
-        
-        if (hash == null || hash.isEmpty()) {
-            hash = plugin.getWerewolfConfig().getResourcePackHash();
-        }
-        
-        if (resourcePackUrl != null && !resourcePackUrl.isEmpty()) {
-            boolean required = plugin.getWerewolfConfig().isResourcePackRequired();
-            
-            try {
-                // Adventure rejects a null hash. An empty string is the no-hash case:
-                // the client downloads the pack and does not check a digest.
-                String hashHex = "";
-                if (hashBytes != null) {
-                    hashHex = toHex(hashBytes);
-                } else if (hash != null && !hash.isBlank()) {
-                    hashHex = hash.toLowerCase();
-                }
-                if (!hashHex.isEmpty() && !isSha1Hex(hashHex)) {
-                    plugin.getLogger().warning("Ignoring resource pack hash that is not a 40-character SHA-1 hex string.");
-                    hashHex = "";
-                }
-
-                UUID packId = UUID.nameUUIDFromBytes(resourcePackUrl.getBytes(StandardCharsets.UTF_8));
-                ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(packId, URI.create(resourcePackUrl), hashHex);
-                player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
-                    .packs(info)
-                    .required(required)
-                    .replace(true)
-                    .build());
-
-                if (required) {
-                    plugin.getLogger().info("Resource pack applied to " + player.getName() + " (required)");
-                } else {
-                    plugin.getLogger().info("Resource pack applied to " + player.getName());
-                }
-            } catch (Exception e) {
-                plugin.getLogger().log(Level.WARNING, "Failed to apply resource pack to player: " + player.getName(), e);
-            }
-        }
-    }
-
-    /**
-     * @param bytes Raw digest bytes.
-     * @return Lowercase hex.
-     */
-    private static String toHex(byte[] bytes) {
-        StringBuilder hex = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) {
-            hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-            hex.append(Character.forDigit(b & 0xF, 16));
-        }
-        return hex.toString();
-    }
-
-    /**
-     * @param hash Candidate SHA-1 hex digest.
-     * @return True when {@code hash} is 40 hexadecimal characters.
-     */
-    private static boolean isSha1Hex(String hash) {
-        if (hash.length() != 40) {
-            return false;
-        }
-        for (int i = 0; i < hash.length(); i++) {
-            if (Character.digit(hash.charAt(i), 16) < 0) {
-                return false;
-            }
-        }
-        return true;
-    }
 }
 

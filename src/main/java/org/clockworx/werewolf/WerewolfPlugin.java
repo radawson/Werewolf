@@ -14,6 +14,7 @@ import org.bstats.charts.SimplePie;
 import org.clockworx.werewolf.config.WerewolfConfig;
 import org.clockworx.werewolf.database.DatabaseManager;
 import org.clockworx.werewolf.integration.VampireIntegration;
+import org.clockworx.werewolf.manager.ResourcePackManager;
 import org.clockworx.werewolf.manager.SkinManager;
 import org.clockworx.werewolf.manager.WerewolfManager;
 import org.clockworx.werewolf.server.ResourcePackServer;
@@ -29,6 +30,7 @@ public final class WerewolfPlugin extends JavaPlugin {
     private DatabaseManager databaseManager;
     private WerewolfManager werewolfManager;
     private SkinManager skinManager;
+    private ResourcePackManager resourcePackManager;
     private VampireIntegration vampireIntegration;
     private ResourcePackServer resourcePackServer;
 
@@ -145,6 +147,10 @@ public final class WerewolfPlugin extends JavaPlugin {
         // Note: the Hibernate SessionFactory is closed by databaseManager.shutdown()
         // above, via the shared clockworx-data HibernateSessionManager.
 
+        if (resourcePackManager != null) {
+            resourcePackManager.clearSessions();
+        }
+
         // Shutdown Resource Pack Server
         if (resourcePackServer != null) {
             try {
@@ -259,6 +265,7 @@ public final class WerewolfPlugin extends JavaPlugin {
      */
     private void initializeManagers() {
         skinManager = new SkinManager(this);
+        resourcePackManager = new ResourcePackManager(this);
         werewolfManager = new WerewolfManager(this, skinManager, vampireIntegration);
         getLogger().info("Managers initialized!");
     }
@@ -392,6 +399,9 @@ public final class WerewolfPlugin extends JavaPlugin {
     public void reload() {
         try {
             config.loadConfig();
+            if (resourcePackManager != null) {
+                resourcePackManager.handleReload();
+            }
             getLogger().info("Configuration files reloaded.");
         } catch (Exception e) {
             getLogger().log(Level.SEVERE, "Failed to reload plugin configuration", e);
@@ -413,6 +423,10 @@ public final class WerewolfPlugin extends JavaPlugin {
 
     public SkinManager getSkinManager() {
         return skinManager;
+    }
+
+    public ResourcePackManager getResourcePackManager() {
+        return resourcePackManager;
     }
 
     public VampireIntegration getVampireIntegration() {

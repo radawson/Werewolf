@@ -47,6 +47,8 @@ For detailed information about configuring skins, see [docs/RESOURCE_PACK.md](do
 
 The Werewolf plugin includes an embedded HTTP server for serving resource packs (useful for custom sounds, models, etc.). This is **not required** for skin changes.
 
+When a pack URL is configured, the plugin sends the pack once per player session, typically on join. The pack is added alongside other server resource packs, using a stable UUID derived from the URL. Later werewolf transforms reuse the pack already sent for that session. Status events for other packs are ignored.
+
 ### Configuration
 
 The resource pack server can be configured in `config.yml`:
@@ -141,6 +143,7 @@ Werewolf/
 
 - [README.md](README.md) - This file
 - [CONFIG.md](CONFIG.md) - Complete configuration guide
+- [CHANGELOG.md](CHANGELOG.md) - Notable changes
 - [docs/RESOURCE_PACK.md](docs/RESOURCE_PACK.md) - Resource pack and web server documentation
 
 ## License
