@@ -50,6 +50,8 @@ public class WerewolfCommand implements CommandExecutor, TabCompleter {
                 return handleStatus(sender, args);
             case "info":
                 return infoCommand.execute(sender, command, label, args);
+            case "reload":
+                return handleReload(sender);
             case "help":
                 return handleHelp(sender);
             default:
@@ -198,14 +200,27 @@ public class WerewolfCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§7/werewolf cure [player] - Cure werewolf status");
         sender.sendMessage("§7/werewolf status [player] - Check werewolf status");
         sender.sendMessage("§7/werewolf info - Show plugin information");
+        sender.sendMessage("§7/werewolf reload - Reload configuration");
         sender.sendMessage("§7/werewolf help - Show this help");
+        return true;
+    }
+
+    /**
+     * Reloads configuration and resends the resource pack when the URL or hash changed.
+     *
+     * @param sender The command sender.
+     * @return True if the command was handled successfully.
+     */
+    private boolean handleReload(CommandSender sender) {
+        plugin.reload();
+        sender.sendMessage("§aWerewolf configuration reloaded.");
         return true;
     }
     
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return Arrays.asList("transform", "cure", "status", "info", "help");
+            return Arrays.asList("transform", "cure", "status", "info", "reload", "help");
         } else if (args.length == 2 && (args[0].equalsIgnoreCase("transform") || 
                                         args[0].equalsIgnoreCase("cure") || 
                                         args[0].equalsIgnoreCase("status"))) {

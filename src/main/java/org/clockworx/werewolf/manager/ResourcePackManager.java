@@ -76,7 +76,7 @@ public class ResourcePackManager {
      * @param status Client status.
      */
     public void handleStatus(Player player, UUID packId, PlayerResourcePackStatusEvent.Status status) {
-        if (player == null || status == null) {
+        if (player == null || status == null || !player.isOnline()) {
             return;
         }
         PackSpec spec = resolvePack();
@@ -85,7 +85,11 @@ public class ResourcePackManager {
             return;
         }
 
-        Session session = sessions.computeIfAbsent(player.getUniqueId(), id -> new Session());
+        // A status that arrives after quit must not recreate a session for the next login.
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
         session.packId = ownPackId;
         session.url = spec.url;
         session.hash = spec.hashHex;
@@ -142,6 +146,12 @@ public class ResourcePackManager {
     private void sendPack(Player player, PackSpec spec) {
         boolean required = plugin.getWerewolfConfig().isResourcePackRequired();
         try {
+            Session session = sessions.computeIfAbsent(player.getUniqueId(), id -> new Session());
+            session.packId = spec.packId;
+            session.url = spec.url;
+            session.hash = spec.hashHex;
+            session.state = SessionState.SENT;
+
             ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(
                 spec.packId, URI.create(spec.url), spec.hashHex);
             player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
@@ -150,18 +160,16 @@ public class ResourcePackManager {
                 .replace(false)
                 .build());
 
-            Session session = sessions.computeIfAbsent(player.getUniqueId(), id -> new Session());
-            session.packId = spec.packId;
-            session.url = spec.url;
-            session.hash = spec.hashHex;
-            session.state = SessionState.SENT;
-
             if (required) {
                 plugin.getLogger().info("Resource pack applied to " + player.getName() + " (required)");
             } else {
                 plugin.getLogger().info("Resource pack applied to " + player.getName());
             }
         } catch (Exception e) {
+            Session session = sessions.get(player.getUniqueId());
+            if (session != null) {
+                session.state = SessionState.FAILED;
+            }
             plugin.getLogger().log(Level.WARNING, "Failed to apply resource pack to player: " + player.getName(), e);
         }
     }

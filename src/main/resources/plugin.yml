@@ -7,5 +7,5 @@ author: ClockWorX
 commands:
   werewolf:
     description: Main werewolf command
-    usage: /werewolf [transform|cure|status|help] [player]
+    usage: /werewolf [transform|cure|status|info|reload|help] [player]
     aliases: [ww]

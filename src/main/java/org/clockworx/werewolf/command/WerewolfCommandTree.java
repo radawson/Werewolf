@@ -100,6 +100,13 @@ public class WerewolfCommandTree {
             })
         );
         root.then(status);
+
+        // Reload subcommand
+        root.then(LiteralArgumentBuilder.<CommandSourceStack>literal("reload")
+            .executes(context -> {
+                return executeSubcommand(context, new String[]{"reload"});
+            })
+        );
         
         return root;
     }

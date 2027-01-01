@@ -70,6 +70,11 @@ public final class WerewolfPlugin extends JavaPlugin {
         
         // --- Load existing werewolf data ---
         werewolfManager.loadWerewolves();
+
+        // Players already online after a plugin reload never fire PlayerJoinEvent.
+        if (resourcePackManager != null) {
+            resourcePackManager.handleReload();
+        }
         
         // --- Initialize API ---
         org.clockworx.werewolf.api.WerewolfAPI.initialize(this);

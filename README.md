@@ -68,6 +68,7 @@ For detailed information about the resource pack system, see [docs/RESOURCE_PACK
 - `/werewolf transform <player>` - Transform a player into a werewolf
 - `/werewolf cure <player>` - Cure a werewolf
 - `/werewolf status [player]` - Check werewolf status
+- `/werewolf reload` - Reload configuration and resend the resource pack if the URL or hash changed
 
 ## Permissions
 
